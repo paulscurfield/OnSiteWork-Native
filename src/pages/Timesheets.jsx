@@ -17,6 +17,7 @@ import { Link } from 'react-router-dom';
 import { onsiteApi } from '@/api/supabase/adapter';
 import { timesheetAdminErrorMessage } from '@/api/supabase/timesheets-admin-adapter';
 import { addTimesheetCalendarDays } from '@/api/supabase/timesheets-read-adapter';
+import PayrollExportPanel from '@/components/payroll/PayrollExportPanel';
 import TimesheetAdminActionDialog from '@/components/timesheets/TimesheetAdminActionDialog';
 import { useAuth } from '@/lib/AuthContext';
 import { useCompany } from '@/lib/companyContext';
@@ -71,6 +72,8 @@ export default function Timesheets() {
   const requestIdRef = useRef(0);
   const adminResourceRequestIdRef = useRef(0);
   const activeMutationContextRef = useRef(null);
+  const payrollContextGenerationRef = useRef({ key: null, version: 0 });
+  const currentPayrollContextRef = useRef(null);
   const [anchorDate, setAnchorDate] = useState(getSydneyDateKey);
   const [result, setResult] = useState(null);
   const [resultRequestKey, setResultRequestKey] = useState(null);
@@ -100,6 +103,32 @@ export default function Timesheets() {
       : hasCurrentResult
         ? timesheetState
         : 'loading';
+  const nextPayrollContextKey = visibleResult && view === 'company' && requestKey
+    ? `${requestKey}:${visibleResult.period_start}:${visibleResult.period_end}`
+    : null;
+  const retainedPayrollContext = view === 'company'
+    && requestKey
+    && currentPayrollContextRef.current?.timesheetRequestKey === requestKey
+    ? currentPayrollContextRef.current
+    : null;
+  const payrollContextKey = nextPayrollContextKey ?? retainedPayrollContext?.contextKey ?? null;
+  if (payrollContextGenerationRef.current.key !== payrollContextKey) {
+    payrollContextGenerationRef.current = {
+      key: payrollContextKey,
+      version: payrollContextGenerationRef.current.version + 1,
+    };
+  }
+  const payrollContext = nextPayrollContextKey ? {
+    userId: timesheetScope.userId,
+    companyId: timesheetScope.companyId,
+    role: timesheetScope.role,
+    periodStart: visibleResult.period_start,
+    periodEnd: visibleResult.period_end,
+    contextVersion: payrollContextGenerationRef.current.version,
+    contextKey: nextPayrollContextKey,
+    timesheetRequestKey: requestKey,
+  } : retainedPayrollContext;
+  currentPayrollContextRef.current = payrollContext;
 
   useEffect(() => {
     setWorkerFilter('all');
@@ -375,6 +404,14 @@ export default function Timesheets() {
             </div>
           )}
         </section>
+
+        {payrollContext && (
+          <PayrollExportPanel
+            key={payrollContext.contextKey}
+            context={payrollContext}
+            currentContextRef={currentPayrollContextRef}
+          />
+        )}
 
         {visibleResult && view === 'mine' && (
           <section className="flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3">

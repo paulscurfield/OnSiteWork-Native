@@ -167,11 +167,6 @@ export default function Admin() {
   const [preStartsError, setPreStartsError] = useState('');
   const [preStartFilter, setPreStartFilter] = useState('');
   const [expandedPreStart, setExpandedPreStart] = useState(null);
-  const [showPreStartEmailModal, setShowPreStartEmailModal] = useState(false);
-  const [preStartEmailAddress, setPreStartEmailAddress] = useState('');
-  const [sendingPreStartEmail, setSendingPreStartEmail] = useState(false);
-  const [selectedPreStarts, setSelectedPreStarts] = useState([]);
-  const [preStartSelectMode, setPreStartSelectMode] = useState(false);
   const [addDayWorker, setAddDayWorker] = useState(null);
   const [addDayForm, setAddDayForm] = useState({ date: '', job_id: '', start_time: '', finish_time: '', lunch_break_mins: 0, notes: '' });
   const [addDaySaving, setAddDaySaving] = useState(false);
@@ -345,85 +340,6 @@ export default function Admin() {
     toast.success('Pre-starts CSV exported!');
   };
 
-  const PRESTART_QUESTION_LABELS = [
-    "Hours / KMs on asset",
-    "Is the asset due for a service?",
-    "Do you hold the appropriate License, Qualification or Competency?",
-    "Are you Fit for Duty?",
-    "Do you understand the PPE requirements?",
-    "Have you read and understood the Safe Work Method Statement?",
-    "Engine oil, hydraulic oil, coolant, water and fuel — no leaks?",
-    "Tyres & Wheel Assembly condition?",
-    "Grease applied to all grease points?",
-    "General Body Condition?",
-    "Lights and Warning Devices?",
-    "E-Stop working?",
-    "Fire extinguisher attached and serviced?",
-    "Battery secure and terminals clean?",
-    "Brakes and Air Systems?",
-    "Steering working correctly?",
-    "Loading bucket in serviceable condition?",
-    "Safety stickers present and in good condition?",
-    "Two-way radio working and on correct channel?",
-    "General Comments",
-  ];
-
-  const handlePreStartEmailExport = async () => {
-    if (!preStartEmailAddress) { toast.error('Enter an email address'); return; }
-    setSendingPreStartEmail(true);
-    const filtered = selectedPreStarts.length > 0
-      ? preStarts.filter(p => selectedPreStarts.includes(p.id))
-      : preStarts.filter(p => !preStartFilter || p.worker_email === preStartFilter);
-    const faultCount = filtered.filter(p => p.status === 'fault').length;
-    const passCount = filtered.filter(p => p.status === 'pass').length;
-
-    const recordDetails = filtered.map(ps => {
-      const answers = ps.answers || {};
-      const qaLines = PRESTART_QUESTION_LABELS.map((label, idx) => {
-        const qId = idx + 1;
-        const answer = answers[qId] || '(not answered)';
-        return `  Q${qId}. ${label}\n      → ${answer}`;
-      }).join('\n');
-      return `─────────────────────────────────────
-Date: ${ps.date}  |  Worker: ${ps.worker_name}
-Vehicle: ${ps.equipment_name}  |  Job: ${ps.job_name || 'No job'}${ps.job_number ? ` #${ps.job_number}` : ''}
-Status: ${ps.status?.toUpperCase() === 'FAULT' ? '⚠ FAULT' : '✓ PASS'}
-
-${qaLines}${ps.general_comments ? `\n\n  General Comments: "${ps.general_comments}"` : ''}`;
-    }).join('\n\n');
-
-    const body = `Hi,
-
-Please find below the full Pre-Start Checklist report exported from OnSite Timesheet.
-
-SUMMARY
-────────────────────────────────────
-Total records: ${filtered.length}
-Passed: ${passCount}
-Faults reported: ${faultCount}
-Date exported: ${format(new Date(), 'd MMM yyyy')}
-
-FULL CHECKLIST RECORDS
-${recordDetails}
-
-─────────────────────────────────────
-Regards,
-OnSite Timesheet`;
-
-    const { base44 } = await import('@/api/base44Client');
-    await base44.integrations.Core.SendEmail({
-      to: preStartEmailAddress,
-      subject: `Pre-Start Checklist Report – ${format(new Date(), 'd MMM yyyy')}`,
-      body,
-    });
-    toast.success(`Pre-start report emailed to ${preStartEmailAddress}`);
-    setSendingPreStartEmail(false);
-    setShowPreStartEmailModal(false);
-    setPreStartEmailAddress('');
-    setSelectedPreStarts([]);
-    setPreStartSelectMode(false);
-  };
-
   const PRESTART_QUESTIONS = Array.from({ length: 19 }, (_, i) => i + 2);
 
   const loadPreStarts = async () => {
@@ -433,8 +349,6 @@ OnSite Timesheet`;
     setPreStartsError('');
     setPreStarts([]);
     setExpandedPreStart(null);
-    setSelectedPreStarts([]);
-    setPreStartSelectMode(false);
 
     try {
       const resolvedCompany = await resolveAdminSupabaseCompany();
@@ -451,8 +365,6 @@ OnSite Timesheet`;
       setPreStartsError('Pre-Starts are unavailable. Try again later.');
       setPreStarts([]);
       setExpandedPreStart(null);
-      setSelectedPreStarts([]);
-      setPreStartSelectMode(false);
     } finally {
       if (preStartsRequestIdRef.current === requestId) {
         setPreStartsLoading(false);
@@ -1465,36 +1377,17 @@ OnSite Timesheet`;
               Export CSV
             </button>
             <button
-              disabled={preStartsLoading || Boolean(preStartsError)}
-              onClick={() => {
-                if (preStartSelectMode) {
-                  if (selectedPreStarts.length === 0) { setPreStartSelectMode(false); return; }
-                  setShowPreStartEmailModal(true);
-                } else {
-                  setPreStartSelectMode(true);
-                  setSelectedPreStarts([]);
-                }
-              }}
-              className={`flex-1 py-3 rounded-2xl font-bold flex items-center justify-center gap-2 text-sm border transition-all ${
-                preStartSelectMode && selectedPreStarts.length > 0
-                  ? 'bg-purple-500/80 border-purple-500 text-white'
-                  : 'bg-purple-500/15 border-purple-500/30 text-purple-400'
-              } disabled:opacity-60`}>
+              type="button"
+              disabled
+              title="Email delivery is not configured for On-Site Work"
+              className="flex-1 py-3 rounded-2xl bg-secondary border border-border text-muted-foreground font-bold flex items-center justify-center gap-2 text-sm disabled:cursor-not-allowed disabled:opacity-70">
               <Mail className="w-4 h-4" />
-              {preStartSelectMode
-                ? selectedPreStarts.length > 0
-                  ? `Email ${selectedPreStarts.length} Selected`
-                  : 'Tap records to select'
-                : 'Email Report'}
+              Email unavailable
             </button>
-            {preStartSelectMode && (
-              <button
-                onClick={() => { setPreStartSelectMode(false); setSelectedPreStarts([]); }}
-                className="w-12 py-3 rounded-2xl bg-secondary border border-border text-muted-foreground flex items-center justify-center">
-                <X className="w-4 h-4" />
-              </button>
-            )}
           </div>
+          <p className="-mt-2 mb-4 text-xs text-muted-foreground">
+            Email delivery is not configured. Export the CSV to share this report.
+          </p>
 
           {preStartsLoading ? (
             <div className="text-center py-16">
@@ -1521,33 +1414,17 @@ OnSite Timesheet`;
             <div className="space-y-3">
               {preStarts
                 .filter(p => !preStartFilter || p.worker_email === preStartFilter)
-                .map(ps => {
-                  const isSelected = selectedPreStarts.includes(ps.id);
-                  return (
-                  <div key={ps.id} className={`bg-card border rounded-2xl overflow-hidden transition-all ${isSelected ? 'border-purple-500/60 ring-1 ring-purple-500/40' : 'border-border'}`}>
+                .map(ps => (
+                  <div key={ps.id} className="bg-card border border-border rounded-2xl overflow-hidden transition-all">
                     <button
-                      onClick={() => {
-                        if (preStartSelectMode) {
-                          setSelectedPreStarts(prev =>
-                            isSelected ? prev.filter(id => id !== ps.id) : [...prev, ps.id]
-                          );
-                        } else {
-                          setExpandedPreStart(expandedPreStart === ps.id ? null : ps.id);
-                        }
-                      }}
+                      onClick={() => setExpandedPreStart(expandedPreStart === ps.id ? null : ps.id)}
                       className="w-full flex items-center gap-3 px-4 py-3 text-left"
                     >
-                      {preStartSelectMode ? (
-                        <div className={`w-9 h-9 rounded-xl border-2 flex items-center justify-center flex-shrink-0 transition-all ${isSelected ? 'bg-purple-500 border-purple-500' : 'bg-muted border-muted-foreground/30'}`}>
-                          {isSelected && <Check className="w-4 h-4 text-white" />}
-                        </div>
-                      ) : (
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${ps.status === 'fault' ? 'bg-red-500/15' : 'bg-green-500/15'}`}>
-                          {ps.status === 'fault'
-                            ? <AlertTriangle className="w-4 h-4 text-red-400" />
-                            : <Check className="w-4 h-4 text-green-400" />}
-                        </div>
-                      )}
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${ps.status === 'fault' ? 'bg-red-500/15' : 'bg-green-500/15'}`}>
+                        {ps.status === 'fault'
+                          ? <AlertTriangle className="w-4 h-4 text-red-400" />
+                          : <Check className="w-4 h-4 text-green-400" />}
+                      </div>
                       <div className="flex-1 min-w-0">
                         <p className="font-bold text-sm truncate">{ps.equipment_name}</p>
                         <p className="text-xs text-muted-foreground truncate">{ps.worker_name} · {ps.job_name || 'No job'}{ps.job_number ? ` #${ps.job_number}` : ''}</p>
@@ -1578,53 +1455,10 @@ OnSite Timesheet`;
                       </div>
                     )}
                   </div>
-                );})}
+                ))}
             </div>
           )}
         </div>
-      )}
-
-      {/* Pre-Start Email Modal */}
-      {showPreStartEmailModal && createPortal(
-        <div className="fixed inset-0 z-[9999] bg-black/60 flex items-end justify-center" onClick={() => setShowPreStartEmailModal(false)}>
-          <div className="bg-card border border-border rounded-t-3xl w-full max-w-lg p-6 space-y-4" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-2">
-              <div>
-                <h2 className="text-lg font-black">Email Pre-Start Report</h2>
-                <p className="text-xs text-muted-foreground">
-                  {selectedPreStarts.length > 0
-                    ? `${selectedPreStarts.length} selected record${selectedPreStarts.length !== 1 ? 's' : ''}`
-                    : `${preStarts.filter(p => !preStartFilter || p.worker_email === preStartFilter).length} records · All Workers`}
-                </p>
-              </div>
-              <button onClick={() => setShowPreStartEmailModal(false)} className="w-8 h-8 rounded-xl bg-secondary flex items-center justify-center">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Send to Email</label>
-              <input
-                value={preStartEmailAddress}
-                onChange={e => setPreStartEmailAddress(e.target.value)}
-                placeholder="manager@company.com"
-                type="email"
-                className="mt-1 w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-1 focus:ring-primary"
-              />
-            </div>
-            <div className="bg-purple-500/10 border border-purple-500/20 rounded-xl px-4 py-3 text-xs text-purple-300 space-y-1">
-              <p className="font-semibold">Email will include:</p>
-              <p>• Summary: total, pass & fault counts</p>
-              <p>• Every question with the worker's answer</p>
-              <p>• General comments per record</p>
-            </div>
-            <button onClick={handlePreStartEmailExport} disabled={sendingPreStartEmail}
-              className="w-full py-3 rounded-2xl bg-purple-500/80 text-white font-bold text-sm disabled:opacity-60 transition-all active:scale-95 flex items-center justify-center gap-2">
-              <Mail className="w-4 h-4" />
-              {sendingPreStartEmail ? 'Sending...' : 'Send Pre-Start Report'}
-            </button>
-          </div>
-        </div>,
-        document.body
       )}
 
       {/* Job Modal */}

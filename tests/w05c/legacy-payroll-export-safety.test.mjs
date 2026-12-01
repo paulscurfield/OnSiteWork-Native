@@ -63,13 +63,15 @@ test('direct /admin access reaches a protected page with no Timesheets export bo
   );
 });
 
-test('the only remaining legacy Admin CSV and email actions are Pre-Start specific', () => {
+test('Pre-Start CSV remains available while legacy email execution is unavailable', () => {
   assert.equal((adminSource.match(/new Blob/g) || []).length, 1);
   assert.equal((adminSource.match(/\.download\s*=/g) || []).length, 1);
-  assert.equal((adminSource.match(/integrations\.Core\.SendEmail/g) || []).length, 1);
+  assert.equal((adminSource.match(/integrations\.Core\.SendEmail/g) || []).length, 0);
   assert.match(adminSource, /a\.download = `pre-starts/);
   assert.match(adminSource, /const exportPreStartsCSV = \(\) =>/);
-  assert.match(adminSource, /const handlePreStartEmailExport = async \(\) =>/);
+  assert.doesNotMatch(adminSource, /handlePreStartEmailExport|base44Client/);
+  assert.match(adminSource, /disabled[\s\S]*Email unavailable/);
+  assert.match(adminSource, /Email delivery is not configured\. Export the CSV to share this report\./);
 });
 
 test('unrelated Admin jobs, timesheet maintenance, workers and Pre-Starts remain available', () => {
@@ -81,7 +83,6 @@ test('unrelated Admin jobs, timesheet maintenance, workers and Pre-Starts remain
     'handleDeleteEntry',
     'handleSendInvitation',
     'exportPreStartsCSV',
-    'handlePreStartEmailExport',
   ]) {
     assert.match(adminSource, new RegExp(`const ${retainedHandler} =`), retainedHandler);
   }
